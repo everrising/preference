@@ -107,20 +107,126 @@ python main.py --browsers chrome
 python main.py --browsers chrome,edge
 ```
 
-#### 方式四：使用实际大模型API
+#### 方式四：查看支持的API提供商
 
 ```bash
-# 设置API密钥（Windows）
-set OPENAI_API_KEY=your-api-key-here
-
-# 设置API密钥（macOS/Linux）
-export OPENAI_API_KEY=your-api-key-here
-
-# 使用API模式运行
-python main.py --use-api
+# 列出所有支持的API提供商
+python main.py --list-providers
 ```
 
-#### 方式五：完整参数示例
+输出示例：
+```
+支持的API提供商:
+  - openai: OpenAI (OpenAI官方API，支持GPT系列模型)
+  - deepseek: 深度求索 (国产大模型，DeepSeek系列，性价比高)
+  - qianwen: 阿里通义千问 (阿里巴巴出品，通义千问系列模型)
+  - wenxin: 百度文心一言 (百度出品，文心一言（ERNIE）系列模型)
+  - spark: 科大讯飞星火 (科大讯飞出品，星火大模型)
+  - zhipu: 智谱清言 (智谱AI出品，GLM系列模型)
+  - custom: 自定义API (自定义OpenAI兼容API)
+```
+
+#### 方式五：使用实际大模型API（多种提供商）
+
+本系统支持多种大模型API提供商，包括国产大模型如DeepSeek、通义千问、文心一言、星火、智谱清言等。
+
+##### 方法A：通过环境变量配置（推荐，无需每次输入）
+
+```bash
+# ========== OpenAI ==========
+# Windows
+set OPENAI_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export OPENAI_API_KEY=sk-xxxxxxxx
+
+# ========== DeepSeek（国产，性价比高）==========
+# Windows
+set DEEPSEEK_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export DEEPSEEK_API_KEY=sk-xxxxxxxx
+
+# ========== 阿里通义千问 ==========
+# Windows
+set DASHSCOPE_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export DASHSCOPE_API_KEY=sk-xxxxxxxx
+
+# ========== 百度文心一言 ==========
+# Windows
+set WENXIN_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export WENXIN_API_KEY=sk-xxxxxxxx
+
+# ========== 科大讯飞星火 ==========
+# Windows
+set SPARK_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export SPARK_API_KEY=sk-xxxxxxxx
+
+# ========== 智谱清言 ==========
+# Windows
+set ZHIPU_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export ZHIPU_API_KEY=sk-xxxxxxxx
+```
+
+配置好环境变量后，运行程序：
+
+```bash
+# 使用默认提供商（默认是openai）
+python main.py --use-api
+
+# 指定使用DeepSeek
+python main.py --use-api --provider deepseek
+
+# 指定使用通义千问
+python main.py --use-api --provider qianwen
+
+# 指定使用文心一言
+python main.py --use-api --provider wenxin
+
+# 指定使用星火
+python main.py --use-api --provider spark
+
+# 指定使用智谱清言
+python main.py --use-api --provider zhipu
+```
+
+##### 方法B：通过命令行参数直接配置（无需环境变量）
+
+```bash
+# 使用OpenAI
+python main.py --use-api --provider openai --api-key sk-xxxx
+
+# 使用DeepSeek
+python main.py --use-api --provider deepseek --api-key sk-xxxx
+
+# 使用通义千问
+python main.py --use-api --provider qianwen --api-key sk-xxxx
+
+# 使用自定义API（兼容OpenAI格式）
+python main.py --use-api --provider custom \
+    --api-key your-api-key \
+    --base-url https://api.example.com/v1 \
+    --model your-model-name
+```
+
+##### 方法C：指定模型和参数
+
+```bash
+# 使用DeepSeek，指定模型和参数
+python main.py --use-api --provider deepseek \
+    --model deepseek-chat \
+    --temperature 0.7 \
+    --max-tokens 4000
+
+# 使用通义千问，指定更强大的模型
+python main.py --use-api --provider qianwen \
+    --model qwen-max \
+    --temperature 0.5
+```
+
+#### 方式六：完整参数示例
 
 ```bash
 python main.py \
@@ -290,22 +396,122 @@ python main.py \
 
 ## ⚙️ 配置说明
 
+### 大模型API提供商配置
+
+本系统支持多种大模型API提供商，包括国产大模型。以下是各提供商的详细配置：
+
+#### 各API提供商环境变量配置
+
+| 提供商 | 环境变量名 | 默认Base URL | 默认模型 | 官方名称 |
+|--------|-----------|--------------|---------|---------|
+| **OpenAI** | `OPENAI_API_KEY` | `https://api.openai.com/v1` | `gpt-3.5-turbo` | OpenAI |
+| **DeepSeek** | `DEEPSEEK_API_KEY` | `https://api.deepseek.com/v1` | `deepseek-chat` | 深度求索 |
+| **通义千问** | `DASHSCOPE_API_KEY` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | 阿里通义千问 |
+| **文心一言** | `WENXIN_API_KEY` | `https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop` | `ernie-3.5-turbo` | 百度文心一言 |
+| **星火** | `SPARK_API_KEY` | `https://spark-api-open.xf-yun.com/v1` | `generalv3.5` | 科大讯飞星火 |
+| **智谱清言** | `ZHIPU_API_KEY` | `https://open.bigmodel.cn/api/paas/v4` | `glm-4` | 智谱清言 |
+| **自定义** | `CUSTOM_API_KEY` | 需指定 | 需指定 | 自定义API |
+
+#### 各提供商支持的模型列表
+
+| 提供商 | 推荐模型 | 说明 |
+|--------|---------|------|
+| **OpenAI** | `gpt-3.5-turbo` | 性价比高，适合日常使用 |
+| | `gpt-4-turbo` | 更强大，更贵 |
+| | `gpt-4o` | 最新多模态模型 |
+| **DeepSeek** | `deepseek-chat` | 对话模型，性价比高 |
+| | `deepseek-coder` | 代码专用模型 |
+| **通义千问** | `qwen-turbo` | 快速响应 |
+| | `qwen-plus` | 平衡性能和价格 |
+| | `qwen-max` | 最高性能 |
+| **文心一言** | `ernie-3.5-turbo` | 主流模型 |
+| | `ernie-4.0` | 旗舰模型 |
+| | `ernie-speed` | 轻量快速 |
+| **星火** | `generalv3` | V3.0版本 |
+| | `generalv3.5` | V3.5版本（推荐） |
+| **智谱清言** | `glm-4` | 最新GLM-4模型 |
+| | `glm-3-turbo` | 性价比高 |
+| | `glm-4v` | 多模态模型 |
+
 ### 环境变量配置
 
-可以通过环境变量来配置系统：
+#### Windows系统配置示例
+
+```batch
+# ========== OpenAI ==========
+set OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
+
+# ========== DeepSeek（国产推荐）==========
+set DEEPSEEK_API_KEY=sk-xxxxxxxx
+
+# ========== 阿里通义千问 ==========
+set DASHSCOPE_API_KEY=sk-xxxxxxxx
+
+# ========== 百度文心一言 ==========
+set WENXIN_API_KEY=sk-xxxxxxxx
+
+# ========== 科大讯飞星火 ==========
+set SPARK_API_KEY=sk-xxxxxxxx
+
+# ========== 智谱清言 ==========
+set ZHIPU_API_KEY=sk-xxxxxxxx
+
+# ========== 其他配置 ==========
+set HISTORY_DAYS=30
+set DEFAULT_LLM_PROVIDER=deepseek
+set USE_MOCK_MODE=False
+```
+
+#### macOS/Linux系统配置示例
 
 ```bash
-# Windows
-set OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
-set OPENAI_BASE_URL=https://api.openai.com/v1
-set HISTORY_DAYS=30
-set USE_MOCK_MODE=True
-
-# macOS/Linux
+# ========== OpenAI ==========
 export OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
-export OPENAI_BASE_URL=https://api.openai.com/v1
+
+# ========== DeepSeek（国产推荐）==========
+export DEEPSEEK_API_KEY=sk-xxxxxxxx
+
+# ========== 阿里通义千问 ==========
+export DASHSCOPE_API_KEY=sk-xxxxxxxx
+
+# ========== 百度文心一言 ==========
+export WENXIN_API_KEY=sk-xxxxxxxx
+
+# ========== 科大讯飞星火 ==========
+export SPARK_API_KEY=sk-xxxxxxxx
+
+# ========== 智谱清言 ==========
+export ZHIPU_API_KEY=sk-xxxxxxxx
+
+# ========== 其他配置 ==========
 export HISTORY_DAYS=30
-export USE_MOCK_MODE=True
+export DEFAULT_LLM_PROVIDER=deepseek
+export USE_MOCK_MODE=False
+```
+
+#### 永久配置（推荐）
+
+**Windows (PowerShell):**
+```powershell
+# 永久设置环境变量（当前用户）
+[Environment]::SetEnvironmentVariable("DEEPSEEK_API_KEY", "sk-xxxxxxxx", "User")
+[Environment]::SetEnvironmentVariable("DEFAULT_LLM_PROVIDER", "deepseek", "User")
+```
+
+**macOS (zsh):**
+```bash
+# 添加到 ~/.zshrc 文件
+echo 'export DEEPSEEK_API_KEY=sk-xxxxxxxx' >> ~/.zshrc
+echo 'export DEFAULT_LLM_PROVIDER=deepseek' >> ~/.zshrc
+source ~/.zshrc
+```
+
+**Linux (bash):**
+```bash
+# 添加到 ~/.bashrc 文件
+echo 'export DEEPSEEK_API_KEY=sk-xxxxxxxx' >> ~/.bashrc
+echo 'export DEFAULT_LLM_PROVIDER=deepseek' >> ~/.bashrc
+source ~/.bashrc
 ```
 
 ### 配置文件说明
@@ -318,10 +524,29 @@ export USE_MOCK_MODE=True
 | `SAMPLE_RECORDS_LIMIT` | 50 | 提供给大模型的样本记录数 |
 | `TOP_DOMAINS_LIMIT` | 20 | 统计时的域名数量限制 |
 | `TIME_SPENT_THRESHOLD` | 1800 | 停留时间计算阈值（秒） |
-| `LLM_MODEL` | "gpt-3.5-turbo" | 使用的大模型 |
-| `USE_MOCK_MODE` | True | 是否使用模拟模式 |
+| `DEFAULT_LLM_PROVIDER` | "openai" | 默认使用的API提供商 |
+| `USE_MOCK_MODE` | True | 是否使用模拟模式（不调用实际API） |
 | `OUTPUT_DIR` | "./output" | 输出目录 |
 | `OUTPUT_FORMAT` | "json" | 输出格式（json/txt/all） |
+
+### 命令行参数说明
+
+| 参数 | 缩写 | 默认值 | 说明 |
+|------|------|--------|------|
+| `--days` | `-d` | 30 | 分析最近多少天的历史记录 |
+| `--browsers` | `-b` | 全部可用 | 指定要分析的浏览器，多个用逗号分隔 |
+| `--use-api` | - | False | 使用实际的大模型API（默认使用模拟模式） |
+| `--provider` | `-p` | 配置文件中的默认值 | API提供商名称：openai, deepseek, qianwen, wenxin, spark, zhipu, custom |
+| `--api-key` | - | 环境变量 | API密钥（如不指定，将从环境变量读取） |
+| `--base-url` | - | 提供商默认值 | API基础URL（自定义API时必须指定） |
+| `--model` | `-m` | 提供商默认模型 | 使用的模型名称 |
+| `--temperature` | `-t` | 0.7 | 温度参数（0-2），越低越确定，越高越随机 |
+| `--max-tokens` | - | 4000 | 最大输出token数 |
+| `--output` | `-o` | "./output" | 输出目录 |
+| `--format` | `-f` | "json" | 输出格式：json, txt, all |
+| `--no-save` | - | False | 不保存结果到文件 |
+| `--verbose` | `-v` | False | 显示详细输出 |
+| `--list-providers` | - | - | 列出所有支持的API提供商并退出 |
 
 ---
 
@@ -507,11 +732,35 @@ class MyBrowserHistory(ChromeHistory):
 
 ### Q4: 支持哪些大模型？
 
-目前内置支持OpenAI兼容的API：
+本系统支持**所有兼容OpenAI API格式**的大模型服务，包括国产大模型。
 
-- OpenAI: `gpt-3.5-turbo`（推荐，性价比高）
-- OpenAI: `gpt-4`（更深度分析，但更贵）
-- 任何OpenAI兼容的API（需要设置 `OPENAI_BASE_URL`）
+#### 内置支持的API提供商
+
+| 提供商 | 类型 | 推荐模型 | 环境变量名 |
+|--------|------|---------|-----------|
+| **OpenAI** | 海外 | `gpt-3.5-turbo`, `gpt-4` | `OPENAI_API_KEY` |
+| **DeepSeek** | 国产 | `deepseek-chat`, `deepseek-coder` | `DEEPSEEK_API_KEY` |
+| **通义千问** | 国产 | `qwen-turbo`, `qwen-plus`, `qwen-max` | `DASHSCOPE_API_KEY` |
+| **文心一言** | 国产 | `ernie-3.5-turbo`, `ernie-4.0` | `WENXIN_API_KEY` |
+| **星火** | 国产 | `generalv3`, `generalv3.5` | `SPARK_API_KEY` |
+| **智谱清言** | 国产 | `glm-3-turbo`, `glm-4` | `ZHIPU_API_KEY` |
+
+#### 使用 `--list-providers` 查看完整列表
+
+```bash
+python main.py --list-providers
+```
+
+#### 使用自定义API
+
+如果您有其他兼容OpenAI格式的API服务，可以使用 `--provider custom`：
+
+```bash
+python main.py --use-api --provider custom \
+    --api-key your-api-key \
+    --base-url https://api.example.com/v1 \
+    --model your-model-name
+```
 
 ### Q5: 分析结果可以信任吗？
 
@@ -526,6 +775,18 @@ class MyBrowserHistory(ChromeHistory):
 ---
 
 ## 📝 更新日志
+
+### v1.1.0 (2026-04-25)
+
+- ✨ **重大更新**：支持多种大模型API提供商
+- ✅ 新增对国产大模型的支持：DeepSeek、通义千问、文心一言、星火、智谱清言
+- ✅ 新增 `--provider` 参数，支持在命令行指定API提供商
+- ✅ 新增 `--list-providers` 参数，列出所有支持的API提供商
+- ✅ 新增 `--api-key`、`--base-url`、`--model` 等参数
+- ✅ 新增 `--temperature`、`--max-tokens` 参数
+- ✅ 重构大模型调用框架，使用统一的OpenAI兼容接口
+- ✅ 改进配置系统，支持多提供商的环境变量配置
+- 📝 更新README文档，添加详细的多API配置说明
 
 ### v1.0.0 (2026-04-25)
 
