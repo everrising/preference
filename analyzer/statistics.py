@@ -9,7 +9,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass, field
 import math
 
-from ..utils.helpers import (
+from utils.helpers import (
     categorize_website,
     calculate_time_spent,
     format_duration,
