@@ -9,7 +9,7 @@ import tempfile
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 
-from ..utils.helpers import format_timestamp, extract_domain, safe_copy_file
+from utils.helpers import format_timestamp, extract_domain, safe_copy_file
 
 
 class ChromeHistory:

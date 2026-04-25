@@ -640,7 +640,7 @@ class LLMAnalyzer:
 
 def categorize_website_simple(domain: str) -> str:
     """简化版网站分类函数（用于mock分析）"""
-    from ..utils.helpers import categorize_website
+    from utils.helpers import categorize_website
     return categorize_website(domain)
 
 
