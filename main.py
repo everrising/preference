@@ -1,5 +1,6 @@
 """
 用户性格与生活习惯分析系统 - 主程序入口
+支持多种大模型API提供商：OpenAI、DeepSeek、通义千问、文心一言、星火、智谱清言等
 """
 
 import os
@@ -14,8 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from config import Config
 from browser_history import BrowserHistoryManager
-from analyzer import StatisticsAnalyzer, LLMAnalyzer
+from analyzer import StatisticsAnalyzer, LLMAnalyzer, HTMLReportGenerator
 from analyzer.llm_analyzer import result_to_dict
+from analyzer.llm_client import get_available_providers
 
 
 def print_banner():
@@ -33,21 +35,56 @@ def print_banner():
     print(banner)
 
 
+def get_provider_help() -> str:
+    """获取提供商帮助信息"""
+    providers = get_available_providers()
+    help_lines = ["支持的API提供商:"]
+    for name, info in providers.items():
+        help_lines.append(f"  - {name}: {info['official_name']} ({info['description']})")
+    help_lines.append(f"\n默认提供商: {Config.DEFAULT_LLM_PROVIDER}")
+    return "\n".join(help_lines)
+
+
 def parse_arguments():
     """解析命令行参数"""
     parser = argparse.ArgumentParser(
         description='用户性格与生活习惯分析系统 - 基于浏览器浏览记录的智能分析工具',
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
+        epilog=f"""
+{get_provider_help()}
+
 使用示例:
-  python main.py                              # 使用默认配置运行
-  python main.py --days 7                     # 分析最近7天的数据
-  python main.py --browsers chrome,edge       # 只分析Chrome和Edge
-  python main.py --use-api                     # 使用实际的大模型API
-  python main.py --output ./results            # 指定输出目录
+  python main.py                                          # 使用默认配置运行（模拟模式）
+  python main.py --days 7                                 # 分析最近7天的数据
+  python main.py --browsers chrome,edge                   # 只分析Chrome和Edge
+  python main.py --use-api --provider deepseek            # 使用DeepSeek API
+  python main.py --use-api --provider qianwen             # 使用阿里通义千问
+  python main.py --use-api --provider custom              # 使用自定义API
+    --api-key your-key --base-url https://api.example.com/v1 --model your-model
+  python main.py --output ./results --format all          # 指定输出目录和格式
+
+环境变量配置（无需每次输入参数）:
+  # OpenAI
+  set OPENAI_API_KEY=sk-xxx
+  
+  # DeepSeek
+  set DEEPSEEK_API_KEY=sk-xxx
+  
+  # 阿里通义千问
+  set DASHSCOPE_API_KEY=sk-xxx
+  
+  # 百度文心一言
+  set WENXIN_API_KEY=sk-xxx
+  
+  # 科大讯飞星火
+  set SPARK_API_KEY=sk-xxx
+  
+  # 智谱清言
+  set ZHIPU_API_KEY=sk-xxx
         """
     )
     
+    # 基础参数
     parser.add_argument(
         '--days', '-d',
         type=int,
@@ -62,10 +99,11 @@ def parse_arguments():
         help='指定要分析的浏览器，多个用逗号分隔 (如: chrome,edge,firefox)'
     )
     
+    # 大模型API参数
     parser.add_argument(
         '--use-api',
         action='store_true',
-        help='使用实际的大模型API (需要配置OPENAI_API_KEY环境变量)'
+        help='使用实际的大模型API (默认: False，使用模拟模式)'
     )
     
     parser.add_argument(
@@ -76,6 +114,49 @@ def parse_arguments():
     )
     
     parser.add_argument(
+        '--provider', '-p',
+        type=str,
+        default=None,
+        help='API提供商名称 (默认: openai)。支持: openai, deepseek, qianwen, wenxin, spark, zhipu, custom'
+    )
+    
+    parser.add_argument(
+        '--api-key',
+        type=str,
+        default=None,
+        help='API密钥 (如不指定，将从环境变量读取)'
+    )
+    
+    parser.add_argument(
+        '--base-url',
+        type=str,
+        default=None,
+        help='API基础URL (自定义API时必须指定)'
+    )
+    
+    parser.add_argument(
+        '--model', '-m',
+        type=str,
+        default=None,
+        help='使用的模型名称 (如: gpt-3.5-turbo, deepseek-chat, qwen-plus等)'
+    )
+    
+    parser.add_argument(
+        '--temperature', '-t',
+        type=float,
+        default=0.7,
+        help='温度参数 (0-2)，越低越确定，越高越随机 (默认: 0.7)'
+    )
+    
+    parser.add_argument(
+        '--max-tokens',
+        type=int,
+        default=4000,
+        help='最大输出token数 (默认: 4000)'
+    )
+    
+    # 输出参数
+    parser.add_argument(
         '--output', '-o',
         type=str,
         default=Config.OUTPUT_DIR,
@@ -85,7 +166,7 @@ def parse_arguments():
     parser.add_argument(
         '--format', '-f',
         type=str,
-        choices=['json', 'txt', 'all'],
+        choices=['json', 'txt', 'html', 'all'],
         default=Config.OUTPUT_FORMAT,
         help=f'输出格式 (默认: {Config.OUTPUT_FORMAT})'
     )
@@ -102,6 +183,13 @@ def parse_arguments():
         help='显示详细输出'
     )
     
+    # 显示可用提供商
+    parser.add_argument(
+        '--list-providers',
+        action='store_true',
+        help='列出所有支持的API提供商并退出'
+    )
+    
     return parser.parse_args()
 
 
@@ -112,19 +200,37 @@ def main():
     # 解析命令行参数
     args = parse_arguments()
     
+    # 显示可用提供商并退出
+    if args.list_providers:
+        print(get_provider_help())
+        sys.exit(0)
+    
     # 更新配置
     Config.HISTORY_DAYS = args.days
     Config.USE_MOCK_MODE = not args.use_api
     Config.OUTPUT_DIR = args.output
     Config.OUTPUT_FORMAT = args.format
     
+    # 如果指定了提供商，更新默认提供商
+    if args.provider:
+        Config.DEFAULT_LLM_PROVIDER = args.provider.lower()
+    
     # 创建输出目录
     if not args.no_save:
         Config.setup_output_dir()
     
+    # 显示配置信息
     print(f"[配置] 分析最近 {args.days} 天的数据")
     print(f"[配置] 输出目录: {args.output}")
-    print(f"[配置] 分析模式: {'模拟模式' if Config.USE_MOCK_MODE else 'API模式'}")
+    
+    if args.use_api:
+        print(f"[配置] 分析模式: API模式")
+        print(f"[配置] API提供商: {Config.DEFAULT_LLM_PROVIDER}")
+        if args.model:
+            print(f"[配置] 模型: {args.model}")
+    else:
+        print(f"[配置] 分析模式: 模拟模式 (不调用实际API)")
+    
     print()
     
     # 1. 获取浏览器历史记录
@@ -138,6 +244,7 @@ def main():
     if not available_browsers:
         print("❌ 错误: 未找到可用的浏览器历史记录")
         print("请确保已安装并使用Chrome、Edge或Firefox浏览器")
+        print("注意：浏览器必须完全关闭（包括后台进程）才能读取历史记录")
         sys.exit(1)
     
     print(f"✓ 检测到可用浏览器: {', '.join(available_browsers)}")
@@ -177,6 +284,7 @@ def main():
         
     except Exception as e:
         print(f"❌ 读取浏览记录时出错: {e}")
+        print("提示：请确保浏览器已完全关闭（包括后台进程）")
         sys.exit(1)
     
     # 2. 统计分析
@@ -221,10 +329,30 @@ def main():
     # 准备样本记录（最近的一些记录）
     sample_records = history_records[:Config.SAMPLE_RECORDS_LIMIT] if history_records else None
     
-    llm_analyzer = LLMAnalyzer(
-        api_key=Config.OPENAI_API_KEY,
-        model=Config.LLM_MODEL
-    )
+    # 创建大模型分析器
+    llm_kwargs = {}
+    if args.provider:
+        llm_kwargs['provider'] = args.provider
+    if args.api_key:
+        llm_kwargs['api_key'] = args.api_key
+    if args.base_url:
+        llm_kwargs['base_url'] = args.base_url
+    if args.model:
+        llm_kwargs['model'] = args.model
+    if args.temperature:
+        llm_kwargs['temperature'] = args.temperature
+    if args.max_tokens:
+        llm_kwargs['max_tokens'] = args.max_tokens
+    
+    if args.verbose:
+        print(f"\n[调试] LLM配置:")
+        print(f"  Provider: {llm_kwargs.get('provider', Config.DEFAULT_LLM_PROVIDER)}")
+        if args.model:
+            print(f"  Model: {args.model}")
+        print(f"  Temperature: {args.temperature}")
+        print(f"  Max Tokens: {args.max_tokens}")
+    
+    llm_analyzer = LLMAnalyzer(**llm_kwargs)
     
     try:
         llm_result = llm_analyzer.analyze(
@@ -248,6 +376,27 @@ def main():
             print(f"  开放性: {llm_result.personality.openness}")
         if llm_result.personality.conscientiousness:
             print(f"  尽责性: {llm_result.personality.conscientiousness}")
+        if llm_result.personality.emotional_stability:
+            print(f"  情绪稳定性: {llm_result.personality.emotional_stability}")
+        if llm_result.personality.agreeableness:
+            print(f"  宜人性: {llm_result.personality.agreeableness}")
+        
+        # 打印生活习惯分析
+        print(f"\n[生活习惯分析]")
+        if llm_result.lifestyle.work_life_balance:
+            print(f"  工作生活平衡: {llm_result.lifestyle.work_life_balance}")
+        if llm_result.lifestyle.tech_savviness:
+            print(f"  科技熟练度: {llm_result.lifestyle.tech_savviness}")
+        if llm_result.lifestyle.learning_attitude:
+            print(f"  学习态度: {llm_result.lifestyle.learning_attitude}")
+        if llm_result.lifestyle.entertainment_preference:
+            print(f"  娱乐偏好: {llm_result.lifestyle.entertainment_preference}")
+        if llm_result.lifestyle.shopping_habits:
+            print(f"  购物习惯: {llm_result.lifestyle.shopping_habits}")
+        if llm_result.lifestyle.health_awareness:
+            print(f"  健康意识: {llm_result.lifestyle.health_awareness}")
+        if llm_result.lifestyle.social_engagement:
+            print(f"  社交活跃度: {llm_result.lifestyle.social_engagement}")
         
         # 打印兴趣领域
         if llm_result.interests:
@@ -273,9 +422,36 @@ def main():
         
     except Exception as e:
         print(f"❌ 大模型分析时出错: {e}")
-        import traceback
-        traceback.print_exc()
-        llm_result = None
+        print(f"\n[诊断信息]")
+        print(f"  - 分析模式: {'API模式' if args.use_api else '模拟模式'}")
+        print(f"  - API提供商: {Config.DEFAULT_LLM_PROVIDER}")
+        if args.use_api:
+            print(f"  - 可能的原因:")
+            print(f"    1. API密钥配置错误或缺失")
+            print(f"    2. 网络连接问题")
+            print(f"    3. 模型名称错误")
+            print(f"    4. API余额不足")
+            print(f"  - 建议:")
+            print(f"    1. 检查环境变量是否正确配置")
+            print(f"    2. 检查网络连接")
+            print(f"    3. 不使用 --use-api 参数，使用模拟模式")
+            print(f"\n⚠  将使用模拟模式作为降级方案继续分析...")
+            
+            try:
+                print("\n正在使用模拟模式重新分析...")
+                llm_result = llm_analyzer.analyze(
+                    statistics_report=statistics_report,
+                    sample_records=sample_records,
+                    use_mock=True
+                )
+                print(f"✓ 模拟模式分析完成")
+            except Exception as e2:
+                print(f"❌ 模拟模式也失败了: {e2}")
+                llm_result = None
+        
+        if args.verbose:
+            import traceback
+            traceback.print_exc()
     
     # 4. 保存结果
     print()
@@ -292,7 +468,9 @@ def main():
             'config': {
                 'days': args.days,
                 'browsers': target_browsers or available_browsers,
-                'mode': 'mock' if Config.USE_MOCK_MODE else 'api'
+                'mode': 'mock' if Config.USE_MOCK_MODE else 'api',
+                'provider': Config.DEFAULT_LLM_PROVIDER,
+                'model': args.model
             },
             'statistics': statistics_report,
             'llm_analysis': result_to_dict(llm_result) if llm_result else None
@@ -318,7 +496,13 @@ def main():
                     f.write("=" * 60 + "\n\n")
                     f.write(f"生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
                     f.write(f"分析天数: {args.days} 天\n")
-                    f.write(f"分析浏览器: {', '.join(target_browsers or available_browsers)}\n\n")
+                    f.write(f"分析浏览器: {', '.join(target_browsers or available_browsers)}\n")
+                    f.write(f"分析模式: {'模拟模式' if Config.USE_MOCK_MODE else 'API模式'}\n")
+                    if not Config.USE_MOCK_MODE:
+                        f.write(f"API提供商: {Config.DEFAULT_LLM_PROVIDER}\n")
+                        if args.model:
+                            f.write(f"模型: {args.model}\n")
+                    f.write("\n")
                     
                     # 统计摘要
                     f.write("【统计摘要】\n")
@@ -398,6 +582,36 @@ def main():
                 print(f"✓ 文本报告已保存: {txt_path}")
             except Exception as e:
                 print(f"❌ 保存文本报告失败: {e}")
+        
+        if args.format in ['html', 'all']:
+            html_path = os.path.join(Config.OUTPUT_DIR, f'analysis_{timestamp}.html')
+            try:
+                if llm_result:
+                    analysis_dict = result_to_dict(llm_result)
+                else:
+                    print("⚠  大模型分析结果为空，将基于统计数据生成基础报告...")
+                    analysis_dict = {
+                        'summary': f'基于您最近{summary.get("total_days", 0)}天的浏览记录分析报告',
+                        'key_insights': [],
+                        'personality': {},
+                        'lifestyle': {},
+                        'interests': [],
+                        'recommendations': [],
+                        'risk_warnings': []
+                    }
+                
+                HTMLReportGenerator.save(
+                    file_path=html_path,
+                    analysis_result=analysis_dict,
+                    statistics_report=statistics_report
+                )
+                print(f"✓ HTML报告已保存: {html_path}")
+                print(f"  提示: 可以直接用浏览器打开此文件查看可视化报告")
+            except Exception as e:
+                print(f"❌ 保存HTML报告失败: {e}")
+                if args.verbose:
+                    import traceback
+                    traceback.print_exc()
     
     print()
     print("=" * 60)
@@ -408,6 +622,11 @@ def main():
         print(f"\n报告已保存到: {Config.OUTPUT_DIR}")
     
     print("\n感谢使用用户性格与生活习惯分析系统！")
+    print()
+    print("提示：")
+    print("  - 使用 --list-providers 查看所有支持的API提供商")
+    print("  - 使用 --use-api 配合 --provider 调用实际大模型API")
+    print("  - 可以通过环境变量配置API密钥，无需每次输入")
 
 
 if __name__ == '__main__':
