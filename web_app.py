@@ -20,6 +20,7 @@ from config import Config
 from browser_history import BrowserHistoryManager
 from analyzer import StatisticsAnalyzer, LLMAnalyzer, HTMLReportGenerator
 from analyzer.llm_analyzer import result_to_dict
+from auth import user_manager
 
 
 def find_available_port(start_port: int = 5000, max_attempts: int = 10) -> Optional[int]:
@@ -106,6 +107,7 @@ class WebApp:
         self.app = Flask(__name__, 
                         template_folder=os.path.join(os.path.dirname(__file__), 'templates'),
                         static_folder=os.path.join(os.path.dirname(__file__), 'static'))
+        self.app.secret_key = Config.SECRET_KEY
         self.analysis_result = None
         self.statistics_report = None
         self.html_report_path = None
@@ -120,14 +122,56 @@ class WebApp:
             print(f"  - 路由: {rule} -> 方法: {methods}")
         print("[初始化] 路由验证完成\n")
     
+    def _get_current_user(self) -> Optional[str]:
+        """
+        获取当前登录的用户
+        
+        Returns:
+            用户名，如果未登录则返回None
+        """
+        session_token = request.cookies.get('session_token')
+        if session_token:
+            return user_manager.validate_session(session_token)
+        return None
+    
+    def _require_login(self, func):
+        """
+        登录保护装饰器
+        
+        Args:
+            func: 要装饰的函数
+            
+        Returns:
+            装饰后的函数
+        """
+        from functools import wraps
+        @wraps(func)
+        def decorated_function(*args, **kwargs):
+            username = self._get_current_user()
+            if not username:
+                if request.is_json or request.method == 'POST':
+                    return jsonify({
+                        'success': False,
+                        'error': '请先登录'
+                    }), 401
+                return redirect(url_for('login'))
+            return func(*args, **kwargs)
+        return decorated_function
+    
     def _setup_routes(self):
         """设置路由"""
-        # 首页
-        self.app.add_url_rule('/', 'index', self._index, methods=['GET'])
+        # 登录相关路由（不需要登录）
+        self.app.add_url_rule('/login', 'login', self._login, methods=['GET', 'POST'])
+        self.app.add_url_rule('/register', 'register', self._register, methods=['GET', 'POST'])
+        self.app.add_url_rule('/logout', 'logout', self._logout, methods=['GET', 'POST'])
         
         # 健康检查
         self.app.add_url_rule('/health', 'health', self._health, methods=['GET'])
         self.app.add_url_rule('/api/health', 'api_health', self._api_health, methods=['GET'])
+        
+        # 需要登录的路由
+        # 首页
+        self.app.add_url_rule('/', 'index', self._index, methods=['GET'])
         
         # 诊断接口
         self.app.add_url_rule('/diagnose', 'diagnose', self._diagnose, methods=['GET'])
@@ -288,28 +332,110 @@ class WebApp:
     
     # ==================== 路由处理函数 ====================
     
+    def _login(self):
+        """登录页面"""
+        username = self._get_current_user()
+        if username:
+            return redirect(url_for('index'))
+        
+        if request.method == 'POST':
+            username = request.form.get('username', '').strip()
+            password = request.form.get('password', '')
+            
+            if not username or not password:
+                return render_template('login.html',
+                                      error='请输入用户名和密码',
+                                      username=username)
+            
+            user_info = user_manager.authenticate(username, password)
+            
+            if user_info:
+                session_token = user_manager.create_session(username)
+                from flask import make_response
+                response = make_response(redirect(url_for('index')))
+                response.set_cookie('session_token', session_token, max_age=24*60*60, httponly=True)
+                return response
+            else:
+                return render_template('login.html',
+                                      error='用户名或密码错误',
+                                      username=username)
+        
+        return render_template('login.html')
+    
+    def _register(self):
+        """注册页面"""
+        username = self._get_current_user()
+        if username:
+            return redirect(url_for('index'))
+        
+        if request.method == 'POST':
+            username = request.form.get('username', '').strip()
+            password = request.form.get('password', '')
+            confirm_password = request.form.get('confirm_password', '')
+            
+            if not username or not password:
+                return render_template('register.html',
+                                      error='请输入用户名和密码',
+                                      username=username)
+            
+            if password != confirm_password:
+                return render_template('register.html',
+                                      error='两次输入的密码不一致',
+                                      username=username)
+            
+            success, message = user_manager.register(username, password)
+            
+            if success:
+                session_token = user_manager.create_session(username)
+                from flask import make_response
+                response = make_response(redirect(url_for('index')))
+                response.set_cookie('session_token', session_token, max_age=24*60*60, httponly=True)
+                return response
+            else:
+                return render_template('register.html',
+                                      error=message,
+                                      username=username)
+        
+        return render_template('register.html')
+    
+    def _logout(self):
+        """登出"""
+        session_token = request.cookies.get('session_token')
+        if session_token:
+            user_manager.logout(session_token)
+        
+        from flask import make_response
+        response = make_response(redirect(url_for('login')))
+        response.delete_cookie('session_token')
+        return response
+    
     def _index(self):
         """首页 - 浏览器选择页面"""
+        username = self._get_current_user()
+        if not username:
+            return redirect(url_for('login'))
+        
         try:
-            print("[请求] 访问首页")
+            print(f"[请求] 访问首页 - 用户: {username}")
             manager = BrowserHistoryManager()
             available_browsers = manager.get_available_browsers()
             
-            # 进行初步诊断
             diagnosis = self._diagnose_browser_issues()
             
             print(f"[响应] 首页加载完成，可用浏览器: {available_browsers}")
             return render_template('browser_select.html',
                                   available_browsers=available_browsers,
                                   default_days=Config.HISTORY_DAYS,
-                                  diagnosis=diagnosis)
+                                  diagnosis=diagnosis,
+                                  username=username)
         except Exception as e:
             print("首页加载出错:")
             traceback.print_exc()
             return render_template('browser_select.html',
                                   available_browsers=[],
                                   default_days=Config.HISTORY_DAYS,
-                                  diagnosis={'error': str(e)})
+                                  diagnosis={'error': str(e)},
+                                  username=username)
     
     def _health(self):
         """健康检查端点"""
@@ -343,9 +469,16 @@ class WebApp:
     
     def _analyze(self):
         """执行分析"""
+        username = self._get_current_user()
+        if not username:
+            return jsonify({
+                'success': False,
+                'error': '请先登录'
+            }), 401
+        
         try:
             print("\n" + "=" * 60)
-            print("开始分析请求处理...")
+            print(f"开始分析请求处理 - 用户: {username}")
             print("=" * 60)
             
             # 获取表单数据
@@ -576,6 +709,10 @@ class WebApp:
     
     def _report(self):
         """展示分析报告"""
+        username = self._get_current_user()
+        if not username:
+            return redirect(url_for('login'))
+        
         try:
             if self.html_report_path and os.path.exists(self.html_report_path):
                 return send_from_directory(

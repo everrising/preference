@@ -123,6 +123,15 @@ class Config:
         'custom': CUSTOM_CONFIG,
     }
     
+    # ============================================
+    # 安全配置
+    # ============================================
+    
+    SECRET_KEY = os.environ.get(
+        'SECRET_KEY', 
+        'dev-secret-key-change-in-production-123456'
+    )
+    
     # 网站分类配置（可以在这里添加自定义分类）
     CUSTOM_CATEGORIES: dict = {}
     
