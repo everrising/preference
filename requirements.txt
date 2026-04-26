@@ -3,6 +3,10 @@
 # 核心依赖（必需）
 python-dateutil>=2.8.0
 
+# Web界面依赖（新增）
+Flask>=2.0.0
+Werkzeug>=2.0.0
+
 # 大模型API调用（可选，用于实际API调用）
 openai>=1.0.0
 
