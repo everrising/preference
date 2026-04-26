@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Dict, Optional
 
-from ..utils.helpers import extract_domain
+from utils.helpers import extract_domain
 
 
 class FirefoxHistory:

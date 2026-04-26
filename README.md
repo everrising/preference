@@ -21,6 +21,7 @@ preference/
 ├── __init__.py           # 项目初始化文件
 ├── config.py               # 配置文件
 ├── main.py                 # 主程序入口
+├── web_app.py              # Web应用模块（Flask服务器）
 ├── requirements.txt        # 依赖文件
 ├── README.md              # 项目文档
 ├── browser_history/       # 浏览器历史记录模块
@@ -32,7 +33,12 @@ preference/
 ├── analyzer/              # 数据分析模块
 │   ├── __init__.py
 │   ├── statistics.py       # 统计分析器
-│   └── llm_analyzer.py      # 大模型分析器
+│   ├── llm_analyzer.py      # 大模型分析器
+│   ├── llm_client.py        # 大模型API客户端
+│   └── html_generator.py    # HTML报告生成器
+├── templates/             # Web界面模板
+│   └── browser_select.html  # 浏览器选择页面
+├── output/                # 输出目录（运行时自动创建）
 └── utils/                 # 工具模块
     ├── __init__.py
     └── helpers.py         # 辅助函数
@@ -75,10 +81,46 @@ pip install -r requirements.txt
 
 ### 基本使用
 
-#### 方式一：默认模式（模拟分析，不调用API）
+#### 方式一：Web界面模式（推荐，默认）
+
+运行程序后将自动启动Web服务器并打开浏览器，提供友好的图形化操作界面。
 
 ```bash
 python main.py
+```
+
+这将：
+- 启动Flask Web服务器
+- 自动打开浏览器访问 http://127.0.0.1:5000
+- 显示浏览器选择页面，让您选择要分析的浏览器
+- 提供可视化的参数配置界面
+- 分析完成后自动生成并展示HTML报告
+
+**Web界面功能：
+- 🖥️ 直观的浏览器选择界面
+- 📅 可自定义分析天数
+- 🔧 支持配置大模型API参数
+- 📊 实时显示分析进度
+- 📄 一键查看可视化报告
+
+**Web模式参数：**
+```bash
+# 指定端口
+python main.py --port 8080
+
+# 绑定所有网络接口
+python main.py --host 0.0.0.0
+
+# 不自动打开浏览器
+python main.py --no-open-browser
+```
+
+#### 方式二：命令行模式
+
+使用传统命令行方式运行分析。
+
+```bash
+python main.py --cli
 ```
 
 这将：
@@ -86,8 +128,9 @@ python main.py
 - 获取最近30天的浏览记录
 - 进行统计分析
 - 使用模拟模式进行大模型分析（无需API密钥）
+- 分析完成后自动打开HTML报告
 
-#### 方式二：指定分析天数
+#### 方式三：指定分析天数
 
 ```bash
 # 分析最近7天的数据
@@ -107,20 +150,126 @@ python main.py --browsers chrome
 python main.py --browsers chrome,edge
 ```
 
-#### 方式四：使用实际大模型API
+#### 方式四：查看支持的API提供商
 
 ```bash
-# 设置API密钥（Windows）
-set OPENAI_API_KEY=your-api-key-here
-
-# 设置API密钥（macOS/Linux）
-export OPENAI_API_KEY=your-api-key-here
-
-# 使用API模式运行
-python main.py --use-api
+# 列出所有支持的API提供商
+python main.py --list-providers
 ```
 
-#### 方式五：完整参数示例
+输出示例：
+```
+支持的API提供商:
+  - openai: OpenAI (OpenAI官方API，支持GPT系列模型)
+  - deepseek: 深度求索 (国产大模型，DeepSeek系列，性价比高)
+  - qianwen: 阿里通义千问 (阿里巴巴出品，通义千问系列模型)
+  - wenxin: 百度文心一言 (百度出品，文心一言（ERNIE）系列模型)
+  - spark: 科大讯飞星火 (科大讯飞出品，星火大模型)
+  - zhipu: 智谱清言 (智谱AI出品，GLM系列模型)
+  - custom: 自定义API (自定义OpenAI兼容API)
+```
+
+#### 方式五：使用实际大模型API（多种提供商）
+
+本系统支持多种大模型API提供商，包括国产大模型如DeepSeek、通义千问、文心一言、星火、智谱清言等。
+
+##### 方法A：通过环境变量配置（推荐，无需每次输入）
+
+```bash
+# ========== OpenAI ==========
+# Windows
+set OPENAI_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export OPENAI_API_KEY=sk-xxxxxxxx
+
+# ========== DeepSeek（国产，性价比高）==========
+# Windows
+set DEEPSEEK_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export DEEPSEEK_API_KEY=sk-xxxxxxxx
+
+# ========== 阿里通义千问 ==========
+# Windows
+set DASHSCOPE_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export DASHSCOPE_API_KEY=sk-xxxxxxxx
+
+# ========== 百度文心一言 ==========
+# Windows
+set WENXIN_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export WENXIN_API_KEY=sk-xxxxxxxx
+
+# ========== 科大讯飞星火 ==========
+# Windows
+set SPARK_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export SPARK_API_KEY=sk-xxxxxxxx
+
+# ========== 智谱清言 ==========
+# Windows
+set ZHIPU_API_KEY=sk-xxxxxxxx
+# macOS/Linux
+export ZHIPU_API_KEY=sk-xxxxxxxx
+```
+
+配置好环境变量后，运行程序：
+
+```bash
+# 使用默认提供商（默认是openai）
+python main.py --use-api
+
+# 指定使用DeepSeek
+python main.py --use-api --provider deepseek
+
+# 指定使用通义千问
+python main.py --use-api --provider qianwen
+
+# 指定使用文心一言
+python main.py --use-api --provider wenxin
+
+# 指定使用星火
+python main.py --use-api --provider spark
+
+# 指定使用智谱清言
+python main.py --use-api --provider zhipu
+```
+
+##### 方法B：通过命令行参数直接配置（无需环境变量）
+
+```bash
+# 使用OpenAI
+python main.py --use-api --provider openai --api-key sk-xxxx
+
+# 使用DeepSeek
+python main.py --use-api --provider deepseek --api-key sk-xxxx
+
+# 使用通义千问
+python main.py --use-api --provider qianwen --api-key sk-xxxx
+
+# 使用自定义API（兼容OpenAI格式）
+python main.py --use-api --provider custom \
+    --api-key your-api-key \
+    --base-url https://api.example.com/v1 \
+    --model your-model-name
+```
+
+##### 方法C：指定模型和参数
+
+```bash
+# 使用DeepSeek，指定模型和参数
+python main.py --use-api --provider deepseek \
+    --model deepseek-chat \
+    --temperature 0.7 \
+    --max-tokens 4000
+
+# 使用通义千问，指定更强大的模型
+python main.py --use-api --provider qianwen \
+    --model qwen-max \
+    --temperature 0.5
+```
+
+#### 方式六：完整参数示例
 
 ```bash
 python main.py \
@@ -290,22 +439,122 @@ python main.py \
 
 ## ⚙️ 配置说明
 
+### 大模型API提供商配置
+
+本系统支持多种大模型API提供商，包括国产大模型。以下是各提供商的详细配置：
+
+#### 各API提供商环境变量配置
+
+| 提供商 | 环境变量名 | 默认Base URL | 默认模型 | 官方名称 |
+|--------|-----------|--------------|---------|---------|
+| **OpenAI** | `OPENAI_API_KEY` | `https://api.openai.com/v1` | `gpt-3.5-turbo` | OpenAI |
+| **DeepSeek** | `DEEPSEEK_API_KEY` | `https://api.deepseek.com/v1` | `deepseek-chat` | 深度求索 |
+| **通义千问** | `DASHSCOPE_API_KEY` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | 阿里通义千问 |
+| **文心一言** | `WENXIN_API_KEY` | `https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop` | `ernie-3.5-turbo` | 百度文心一言 |
+| **星火** | `SPARK_API_KEY` | `https://spark-api-open.xf-yun.com/v1` | `generalv3.5` | 科大讯飞星火 |
+| **智谱清言** | `ZHIPU_API_KEY` | `https://open.bigmodel.cn/api/paas/v4` | `glm-4` | 智谱清言 |
+| **自定义** | `CUSTOM_API_KEY` | 需指定 | 需指定 | 自定义API |
+
+#### 各提供商支持的模型列表
+
+| 提供商 | 推荐模型 | 说明 |
+|--------|---------|------|
+| **OpenAI** | `gpt-3.5-turbo` | 性价比高，适合日常使用 |
+| | `gpt-4-turbo` | 更强大，更贵 |
+| | `gpt-4o` | 最新多模态模型 |
+| **DeepSeek** | `deepseek-chat` | 对话模型，性价比高 |
+| | `deepseek-coder` | 代码专用模型 |
+| **通义千问** | `qwen-turbo` | 快速响应 |
+| | `qwen-plus` | 平衡性能和价格 |
+| | `qwen-max` | 最高性能 |
+| **文心一言** | `ernie-3.5-turbo` | 主流模型 |
+| | `ernie-4.0` | 旗舰模型 |
+| | `ernie-speed` | 轻量快速 |
+| **星火** | `generalv3` | V3.0版本 |
+| | `generalv3.5` | V3.5版本（推荐） |
+| **智谱清言** | `glm-4` | 最新GLM-4模型 |
+| | `glm-3-turbo` | 性价比高 |
+| | `glm-4v` | 多模态模型 |
+
 ### 环境变量配置
 
-可以通过环境变量来配置系统：
+#### Windows系统配置示例
+
+```batch
+# ========== OpenAI ==========
+set OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
+
+# ========== DeepSeek（国产推荐）==========
+set DEEPSEEK_API_KEY=sk-xxxxxxxx
+
+# ========== 阿里通义千问 ==========
+set DASHSCOPE_API_KEY=sk-xxxxxxxx
+
+# ========== 百度文心一言 ==========
+set WENXIN_API_KEY=sk-xxxxxxxx
+
+# ========== 科大讯飞星火 ==========
+set SPARK_API_KEY=sk-xxxxxxxx
+
+# ========== 智谱清言 ==========
+set ZHIPU_API_KEY=sk-xxxxxxxx
+
+# ========== 其他配置 ==========
+set HISTORY_DAYS=30
+set DEFAULT_LLM_PROVIDER=deepseek
+set USE_MOCK_MODE=False
+```
+
+#### macOS/Linux系统配置示例
 
 ```bash
-# Windows
-set OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
-set OPENAI_BASE_URL=https://api.openai.com/v1
-set HISTORY_DAYS=30
-set USE_MOCK_MODE=True
-
-# macOS/Linux
+# ========== OpenAI ==========
 export OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxx
-export OPENAI_BASE_URL=https://api.openai.com/v1
+
+# ========== DeepSeek（国产推荐）==========
+export DEEPSEEK_API_KEY=sk-xxxxxxxx
+
+# ========== 阿里通义千问 ==========
+export DASHSCOPE_API_KEY=sk-xxxxxxxx
+
+# ========== 百度文心一言 ==========
+export WENXIN_API_KEY=sk-xxxxxxxx
+
+# ========== 科大讯飞星火 ==========
+export SPARK_API_KEY=sk-xxxxxxxx
+
+# ========== 智谱清言 ==========
+export ZHIPU_API_KEY=sk-xxxxxxxx
+
+# ========== 其他配置 ==========
 export HISTORY_DAYS=30
-export USE_MOCK_MODE=True
+export DEFAULT_LLM_PROVIDER=deepseek
+export USE_MOCK_MODE=False
+```
+
+#### 永久配置（推荐）
+
+**Windows (PowerShell):**
+```powershell
+# 永久设置环境变量（当前用户）
+[Environment]::SetEnvironmentVariable("DEEPSEEK_API_KEY", "sk-xxxxxxxx", "User")
+[Environment]::SetEnvironmentVariable("DEFAULT_LLM_PROVIDER", "deepseek", "User")
+```
+
+**macOS (zsh):**
+```bash
+# 添加到 ~/.zshrc 文件
+echo 'export DEEPSEEK_API_KEY=sk-xxxxxxxx' >> ~/.zshrc
+echo 'export DEFAULT_LLM_PROVIDER=deepseek' >> ~/.zshrc
+source ~/.zshrc
+```
+
+**Linux (bash):**
+```bash
+# 添加到 ~/.bashrc 文件
+echo 'export DEEPSEEK_API_KEY=sk-xxxxxxxx' >> ~/.bashrc
+echo 'export DEFAULT_LLM_PROVIDER=deepseek' >> ~/.bashrc
+source ~/.bashrc
 ```
 
 ### 配置文件说明
@@ -318,14 +567,98 @@ export USE_MOCK_MODE=True
 | `SAMPLE_RECORDS_LIMIT` | 50 | 提供给大模型的样本记录数 |
 | `TOP_DOMAINS_LIMIT` | 20 | 统计时的域名数量限制 |
 | `TIME_SPENT_THRESHOLD` | 1800 | 停留时间计算阈值（秒） |
-| `LLM_MODEL` | "gpt-3.5-turbo" | 使用的大模型 |
-| `USE_MOCK_MODE` | True | 是否使用模拟模式 |
+| `DEFAULT_LLM_PROVIDER` | "openai" | 默认使用的API提供商 |
+| `USE_MOCK_MODE` | True | 是否使用模拟模式（不调用实际API） |
 | `OUTPUT_DIR` | "./output" | 输出目录 |
-| `OUTPUT_FORMAT` | "json" | 输出格式（json/txt/all） |
+| `OUTPUT_FORMAT` | "json" | 输出格式（json/txt/html/all） |
+
+### 命令行参数说明
+
+#### 运行模式参数
+
+| 参数 | 缩写 | 默认值 | 说明 |
+|------|------|--------|------|
+| `--cli` | - | False | 使用命令行模式（默认使用Web界面模式） |
+| `--web` | - | True | 使用Web界面模式（默认） |
+| `--port` | - | 5000 | Web服务器端口号 |
+| `--host` | - | 127.0.0.1 | Web服务器绑定地址 |
+| `--no-open-browser` | - | False | 不自动打开浏览器（Web模式下） |
+
+#### 分析参数
+
+| 参数 | 缩写 | 默认值 | 说明 |
+|------|------|--------|------|
+| `--days` | `-d` | 30 | 分析最近多少天的历史记录 |
+| `--browsers` | `-b` | 全部可用 | 指定要分析的浏览器，多个用逗号分隔 |
+| `--use-api` | - | False | 使用实际的大模型API（默认使用模拟模式） |
+| `--provider` | `-p` | 配置文件中的默认值 | API提供商名称：openai, deepseek, qianwen, wenxin, spark, zhipu, custom |
+| `--api-key` | - | 环境变量 | API密钥（如不指定，将从环境变量读取） |
+| `--base-url` | - | 提供商默认值 | API基础URL（自定义API时必须指定） |
+| `--model` | `-m` | 提供商默认模型 | 使用的模型名称 |
+| `--temperature` | `-t` | 0.7 | 温度参数（0-2），越低越确定，越高越随机 |
+| `--max-tokens` | - | 4000 | 最大输出token数 |
+
+#### 输出参数
+
+| 参数 | 缩写 | 默认值 | 说明 |
+|------|------|--------|------|
+| `--output` | `-o` | "./output" | 输出目录 |
+| `--format` | `-f` | "json" | 输出格式：json, txt, html, all |
+| `--no-save` | - | False | 不保存结果到文件 |
+| `--verbose` | `-v` | False | 显示详细输出 |
+| `--list-providers` | - | - | 列出所有支持的API提供商并退出 |
 
 ---
 
 ## 📁 输出格式
+
+### 20个核心特点（Key Insights）
+
+系统会从所有分析维度中提炼出**恰好20个核心特点**，按重要性排序。每个特点包含：
+
+- **id**: 序号（1-20）
+- **category**: 分类（性格特征/生活习惯/兴趣领域/综合洞察）
+- **title**: 特点标题
+- **content**: 详细描述
+- **confidence**: 置信度（0-1）
+- **evidence**: 支持证据列表
+
+**特点分配**：
+| 分类 | 数量 | 说明 |
+|------|------|------|
+| 性格特征 | 7个 | 内向/外向、思考/情感、判断/知觉、开放性、尽责性、情绪稳定性、宜人性 |
+| 生活习惯 | 7个 | 工作生活平衡、科技熟练度、学习态度、娱乐偏好、购物习惯、健康意识、社交活跃度 |
+| 兴趣领域 | 3个 | 最重要的3个兴趣领域 |
+| 综合洞察 | 3个 | 从建议和风险中提炼的关键洞察 |
+
+### HTML可视化报告（推荐）
+
+使用 `--format html` 或 `--format all` 可以生成精美的可视化网页报告。
+
+**特性**：
+- 🎨 现代化UI设计，支持深色渐变主题
+- 📋 顶部跳转索引，点击可快速跳转到对应特点
+- 🔄 平滑滚动和动画效果
+- 📊 统计数据卡片展示
+- 📱 响应式设计，支持移动端
+- ⬆️ 返回顶部按钮
+
+**使用方式**：
+```bash
+# 仅生成HTML报告
+python main.py --format html
+
+# 生成所有格式（json + txt + html）
+python main.py --format all
+
+# 指定输出目录
+python main.py --format html --output ./my_reports
+```
+
+**查看报告**：
+生成的HTML文件可以直接用浏览器打开：
+- Windows: 双击 `.html` 文件
+- macOS/Linux: `open analysis_xxx.html` 或用浏览器打开
 
 ### JSON格式
 
@@ -349,6 +682,16 @@ export USE_MOCK_MODE=True
   },
   "llm_analysis": {
     "summary": "...",
+    "key_insights": [
+      {
+        "id": 1,
+        "category": "性格特征",
+        "title": "内向/外向倾向",
+        "content": "...",
+        "confidence": 0.85,
+        "evidence": ["..."]
+      }
+    ],
     "personality": {...},
     "lifestyle": {...},
     "interests": [...],
@@ -507,11 +850,35 @@ class MyBrowserHistory(ChromeHistory):
 
 ### Q4: 支持哪些大模型？
 
-目前内置支持OpenAI兼容的API：
+本系统支持**所有兼容OpenAI API格式**的大模型服务，包括国产大模型。
 
-- OpenAI: `gpt-3.5-turbo`（推荐，性价比高）
-- OpenAI: `gpt-4`（更深度分析，但更贵）
-- 任何OpenAI兼容的API（需要设置 `OPENAI_BASE_URL`）
+#### 内置支持的API提供商
+
+| 提供商 | 类型 | 推荐模型 | 环境变量名 |
+|--------|------|---------|-----------|
+| **OpenAI** | 海外 | `gpt-3.5-turbo`, `gpt-4` | `OPENAI_API_KEY` |
+| **DeepSeek** | 国产 | `deepseek-chat`, `deepseek-coder` | `DEEPSEEK_API_KEY` |
+| **通义千问** | 国产 | `qwen-turbo`, `qwen-plus`, `qwen-max` | `DASHSCOPE_API_KEY` |
+| **文心一言** | 国产 | `ernie-3.5-turbo`, `ernie-4.0` | `WENXIN_API_KEY` |
+| **星火** | 国产 | `generalv3`, `generalv3.5` | `SPARK_API_KEY` |
+| **智谱清言** | 国产 | `glm-3-turbo`, `glm-4` | `ZHIPU_API_KEY` |
+
+#### 使用 `--list-providers` 查看完整列表
+
+```bash
+python main.py --list-providers
+```
+
+#### 使用自定义API
+
+如果您有其他兼容OpenAI格式的API服务，可以使用 `--provider custom`：
+
+```bash
+python main.py --use-api --provider custom \
+    --api-key your-api-key \
+    --base-url https://api.example.com/v1 \
+    --model your-model-name
+```
 
 ### Q5: 分析结果可以信任吗？
 
@@ -526,6 +893,63 @@ class MyBrowserHistory(ChromeHistory):
 ---
 
 ## 📝 更新日志
+
+### v1.3.0 (2026-04-27)
+
+- ✨ **重大更新**：新增Web界面模式
+- ✅ 启动程序后自动启动Flask Web服务器
+- ✅ 自动打开浏览器访问Web界面
+- ✅ 新增浏览器选择页面，让用户直观选择要分析的浏览器
+- ✅ 支持可视化配置分析参数（天数、API设置等）
+- ✅ 实时显示分析进度和统计数据
+- ✅ 一键查看可视化HTML报告
+
+- ✨ **新增功能**：自动打开HTML报告
+- ✅ 命令行模式下，分析完成后自动在浏览器中打开HTML报告
+- ✅ Web模式下，分析完成后可一键跳转查看报告
+
+- ✅ 新增 `--cli` 参数，支持传统命令行模式
+- ✅ 新增 `--web` 参数，指定使用Web界面模式（默认）
+- ✅ 新增 `--port` 参数，自定义Web服务器端口
+- ✅ 新增 `--host` 参数，自定义Web服务器绑定地址
+- ✅ 新增 `--no-open-browser` 参数，禁止自动打开浏览器
+- 📝 更新requirements.txt，添加Flask依赖
+- 📝 全面更新README文档
+
+### v1.2.0 (2026-04-25)
+
+- ✨ **新增功能**：HTML可视化报告生成
+- ✅ 支持 `--format html` 参数生成精美的网页报告
+- ✅ 顶部跳转索引，点击可快速跳转到对应特点
+- ✅ 现代化UI设计，支持深色渐变主题
+- ✅ 统计数据卡片展示
+- ✅ 响应式设计，支持移动端
+- ✅ 返回顶部按钮
+- ✅ 平滑滚动和动画效果
+
+- ✨ **新增功能**：20个核心特点限制
+- ✅ 大模型提示词更新，要求恰好生成20个核心特点
+- ✅ 新增 `KeyInsight` 数据类，包含分类、标题、内容、置信度、证据
+- ✅ 特点分类：性格特征(7个) + 生活习惯(7个) + 兴趣领域(3个) + 综合洞察(3个)
+- ✅ 所有特点按重要性排序展示
+
+- ✅ 更新 `LLMAnalysisResult` 数据类，新增 `key_insights` 字段
+- ✅ 更新 `result_to_dict` 函数，支持 `key_insights` 序列化
+- ✅ 更新模拟分析函数，自动生成20个核心特点
+- ✅ 更新API调用解析逻辑，支持解析 `key_insights`
+- 📝 全面更新README文档
+
+### v1.1.0 (2026-04-25)
+
+- ✨ **重大更新**：支持多种大模型API提供商
+- ✅ 新增对国产大模型的支持：DeepSeek、通义千问、文心一言、星火、智谱清言
+- ✅ 新增 `--provider` 参数，支持在命令行指定API提供商
+- ✅ 新增 `--list-providers` 参数，列出所有支持的API提供商
+- ✅ 新增 `--api-key`、`--base-url`、`--model` 等参数
+- ✅ 新增 `--temperature`、`--max-tokens` 参数
+- ✅ 重构大模型调用框架，使用统一的OpenAI兼容接口
+- ✅ 改进配置系统，支持多提供商的环境变量配置
+- 📝 更新README文档，添加详细的多API配置说明
 
 ### v1.0.0 (2026-04-25)
 
@@ -599,4 +1023,4 @@ pylint browser_history/ analyzer/ utils/
 
 ---
 
-*最后更新：2026年4月25日*
+*最后更新：2026年4月27日*
