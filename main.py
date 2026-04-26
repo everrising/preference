@@ -7,6 +7,7 @@ import os
 import sys
 import json
 import argparse
+import webbrowser
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 
@@ -54,7 +55,8 @@ def parse_arguments():
 {get_provider_help()}
 
 使用示例:
-  python main.py                                          # 使用默认配置运行（模拟模式）
+  python main.py                                          # 启动Web界面（推荐）
+  python main.py --cli                                    # 使用命令行模式
   python main.py --days 7                                 # 分析最近7天的数据
   python main.py --browsers chrome,edge                   # 只分析Chrome和Edge
   python main.py --use-api --provider deepseek            # 使用DeepSeek API
@@ -62,6 +64,7 @@ def parse_arguments():
   python main.py --use-api --provider custom              # 使用自定义API
     --api-key your-key --base-url https://api.example.com/v1 --model your-model
   python main.py --output ./results --format all          # 指定输出目录和格式
+  python main.py --no-open-browser                        # 不自动打开浏览器
 
 环境变量配置（无需每次输入参数）:
   # OpenAI
@@ -82,6 +85,40 @@ def parse_arguments():
   # 智谱清言
   set ZHIPU_API_KEY=sk-xxx
         """
+    )
+    
+    # 运行模式参数
+    parser.add_argument(
+        '--cli',
+        action='store_true',
+        help='使用命令行模式（默认使用Web界面）'
+    )
+    
+    parser.add_argument(
+        '--web',
+        action='store_true',
+        default=True,
+        help='使用Web界面（默认）'
+    )
+    
+    parser.add_argument(
+        '--port',
+        type=int,
+        default=5000,
+        help='Web服务器端口 (默认: 5000)'
+    )
+    
+    parser.add_argument(
+        '--host',
+        type=str,
+        default='127.0.0.1',
+        help='Web服务器绑定地址 (默认: 127.0.0.1)'
+    )
+    
+    parser.add_argument(
+        '--no-open-browser',
+        action='store_true',
+        help='不自动打开浏览器（Web模式下）'
     )
     
     # 基础参数
@@ -193,18 +230,13 @@ def parse_arguments():
     return parser.parse_args()
 
 
-def main():
-    """主函数"""
-    print_banner()
+def run_cli_mode(args):
+    """
+    运行命令行模式
     
-    # 解析命令行参数
-    args = parse_arguments()
-    
-    # 显示可用提供商并退出
-    if args.list_providers:
-        print(get_provider_help())
-        sys.exit(0)
-    
+    Args:
+        args: 命令行参数
+    """
     # 更新配置
     Config.HISTORY_DAYS = args.days
     Config.USE_MOCK_MODE = not args.use_api
@@ -459,6 +491,8 @@ def main():
     print("[步骤 4/4] 正在保存分析结果...")
     print("=" * 60)
     
+    html_path = None
+    
     if not args.no_save:
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         
@@ -612,6 +646,7 @@ def main():
                 if args.verbose:
                     import traceback
                     traceback.print_exc()
+                html_path = None
     
     print()
     print("=" * 60)
@@ -621,12 +656,81 @@ def main():
     if not args.no_save:
         print(f"\n报告已保存到: {Config.OUTPUT_DIR}")
     
+    # 自动打开HTML报告
+    if html_path and os.path.exists(html_path):
+        print(f"\n正在自动打开HTML报告...")
+        try:
+            webbrowser.open(f'file://{os.path.abspath(html_path)}')
+            print(f"报告已在浏览器中打开")
+        except Exception as e:
+            print(f"无法自动打开浏览器: {e}")
+            print(f"请手动打开: {html_path}")
+    
     print("\n感谢使用用户性格与生活习惯分析系统！")
     print()
     print("提示：")
     print("  - 使用 --list-providers 查看所有支持的API提供商")
     print("  - 使用 --use-api 配合 --provider 调用实际大模型API")
     print("  - 可以通过环境变量配置API密钥，无需每次输入")
+    print("  - 使用 --web 参数启动Web界面（更友好的交互体验）")
+
+
+def run_web_mode(args):
+    """
+    运行Web界面模式
+    
+    Args:
+        args: 命令行参数
+    """
+    print(f"\n{'=' * 60}")
+    print(f"用户性格与生活习惯分析系统 - Web界面")
+    print(f"{'=' * 60}")
+    print(f"\n服务器地址: http://{args.host}:{args.port}")
+    print(f"输出目录: {Config.OUTPUT_DIR}")
+    
+    if not args.no_open_browser:
+        print(f"\n浏览器将自动打开，请稍候...")
+    
+    print(f"\n提示: 按 Ctrl+C 可以停止服务器\n")
+    
+    # 导入并启动Web应用
+    try:
+        from web_app import start_web_app
+        start_web_app(
+            host=args.host,
+            port=args.port,
+            auto_open=not args.no_open_browser
+        )
+    except ImportError:
+        print("错误: 无法导入Web应用模块")
+        print("请确保已安装Flask: pip install flask")
+        sys.exit(1)
+    except Exception as e:
+        print(f"启动Web服务器时出错: {e}")
+        import traceback
+        traceback.print_exc()
+        sys.exit(1)
+
+
+def main():
+    """主函数"""
+    print_banner()
+    
+    # 解析命令行参数
+    args = parse_arguments()
+    
+    # 显示可用提供商并退出
+    if args.list_providers:
+        print(get_provider_help())
+        sys.exit(0)
+    
+    # 决定运行模式
+    if args.cli:
+        # 命令行模式
+        run_cli_mode(args)
+    else:
+        # Web界面模式（默认）
+        run_web_mode(args)
 
 
 if __name__ == '__main__':
