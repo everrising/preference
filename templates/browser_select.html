@@ -538,7 +538,53 @@
                     body: formData
                 });
                 
-                const result = await response.json();
+                // 检查HTTP响应状态
+                if (!response.ok) {
+                    let errorMsg = `服务器错误 (HTTP ${response.status})`;
+                    
+                    try {
+                        const errorResult = await response.json();
+                        if (errorResult.error) {
+                            errorMsg = errorResult.error;
+                        }
+                    } catch (e) {
+                        // 如果无法解析JSON，使用通用错误信息
+                        if (response.status === 500) {
+                            errorMsg = '服务器内部错误，请查看控制台输出获取详细信息';
+                        } else if (response.status === 404) {
+                            errorMsg = '请求的接口不存在';
+                        } else if (response.status === 403) {
+                            errorMsg = '权限被拒绝';
+                        }
+                    }
+                    
+                    // 显示错误信息
+                    messageDiv.innerHTML = errorMsg.replace(/\n/g, '<br>');
+                    messageDiv.className = 'message error';
+                    messageDiv.style.display = 'block';
+                    messageDiv.style.whiteSpace = 'pre-line';
+                    return;
+                }
+                
+                // 解析JSON响应
+                let result;
+                try {
+                    result = await response.json();
+                } catch (jsonError) {
+                    console.error('JSON解析错误:', jsonError);
+                    messageDiv.innerHTML = 
+                        '服务器返回的数据格式错误。<br><br>' +
+                        '<strong>可能的原因：</strong><br>' +
+                        '1. 服务器发生了未捕获的异常<br>' +
+                        '2. 响应不是有效的JSON格式<br><br>' +
+                        '<strong>建议：</strong><br>' +
+                        '1. 查看控制台输出获取详细错误信息<br>' +
+                        '2. 确保浏览器已完全关闭<br>' +
+                        '3. 尝试减少分析的天数';
+                    messageDiv.className = 'message error';
+                    messageDiv.style.display = 'block';
+                    return;
+                }
                 
                 if (result.success) {
                     // 显示成功消息
@@ -560,13 +606,52 @@
                     // }, 2000);
                 } else {
                     // 显示错误消息
-                    messageDiv.textContent = result.error || '分析失败，请重试';
+                    let errorMessage = result.error || '分析失败，请重试';
+                    
+                    // 处理多行错误信息
+                    messageDiv.innerHTML = errorMessage.replace(/\n/g, '<br>');
                     messageDiv.className = 'message error';
                     messageDiv.style.display = 'block';
+                    messageDiv.style.whiteSpace = 'pre-line';
                 }
             } catch (error) {
-                console.error('Error:', error);
-                messageDiv.textContent = '网络错误，请重试';
+                console.error('请求错误:', error);
+                
+                let errorMsg = '';
+                let errorDetails = '';
+                
+                if (error.name === 'TypeError' && error.message.includes('fetch')) {
+                    errorMsg = '网络连接失败';
+                    errorDetails = 
+                        '<strong>可能的原因：</strong><br>' +
+                        '1. 服务器已停止运行<br>' +
+                        '2. 网络连接中断<br>' +
+                        '3. 防火墙阻止了连接<br><br>' +
+                        '<strong>建议：</strong><br>' +
+                        '1. 检查服务器是否仍在运行<br>' +
+                        '2. 检查网络连接<br>' +
+                        '3. 刷新页面重试';
+                } else if (error.name === 'AbortError') {
+                    errorMsg = '请求超时';
+                    errorDetails = 
+                        '服务器响应时间过长。<br><br>' +
+                        '<strong>建议：</strong><br>' +
+                        '1. 减少分析的天数<br>' +
+                        '2. 检查服务器状态<br>' +
+                        '3. 稍后重试';
+                } else {
+                    errorMsg = '发生未知错误';
+                    errorDetails = 
+                        `错误类型: ${error.name}<br>` +
+                        `错误信息: ${error.message}<br><br>` +
+                        '<strong>建议：</strong><br>' +
+                        '1. 查看浏览器控制台获取详细错误信息<br>' +
+                        '2. 刷新页面重试<br>' +
+                        '3. 确保浏览器已完全关闭';
+                }
+                
+                messageDiv.innerHTML = 
+                    `<strong>${errorMsg}</strong><br><br>${errorDetails}`;
                 messageDiv.className = 'message error';
                 messageDiv.style.display = 'block';
             } finally {
