@@ -43,9 +43,21 @@ class InterestDomain:
 
 
 @dataclass
+class KeyInsight:
+    """核心特点洞察"""
+    id: int
+    category: str
+    title: str
+    content: str
+    confidence: float
+    evidence: List[str]
+
+
+@dataclass
 class LLMAnalysisResult:
     """大模型分析结果"""
     summary: str
+    key_insights: List[KeyInsight]
     personality: PersonalityAnalysis
     lifestyle: LifestyleAnalysis
     interests: List[InterestDomain]
@@ -79,9 +91,34 @@ class LLMPrompts:
 - 给出置信度：对不确定的推断要说明可能性程度
 
 输出格式：
-请以JSON格式输出分析结果，结构如下：
+请以JSON格式输出分析结果，结构如下。重要要求：总共生成恰好20个核心特点，按重要性排序。
+
+特点分配建议：
+- 性格特征：7个特点（7个维度各1个）
+- 生活习惯：7个特点（7个维度各1个）
+- 兴趣领域：3个特点（最重要的3个兴趣）
+- 综合洞察：3个特点（从建议和风险中提炼）
+
 {
-    "summary": "整体分析摘要",
+    "summary": "整体分析摘要（1-2句话）",
+    "key_insights": [
+        {
+            "id": 1,
+            "category": "性格特征",
+            "title": "内向/外向倾向",
+            "content": "具体的特点描述，基于数据的推断",
+            "confidence": 0.85,
+            "evidence": ["证据1", "证据2"]
+        },
+        {
+            "id": 2,
+            "category": "性格特征",
+            "title": "思考/情感倾向",
+            "content": "具体的特点描述",
+            "confidence": 0.80,
+            "evidence": ["证据1"]
+        }
+    ],
     "personality": {
         "introversion_extroversion": "内向/外向倾向描述",
         "thinking_feeling": "思考/情感倾向描述",
@@ -116,7 +153,14 @@ class LLMPrompts:
         "潜在风险提示1",
         "潜在风险提示2"
     ]
-}"""
+}
+
+关键要求：
+1. key_insights 数组必须恰好包含20个条目
+2. 每个特点要有明确的标题、内容、置信度和证据
+3. 按重要性排序，最重要的特点放在前面
+4. 所有推断必须基于提供的数据，避免猜测
+5. 置信度范围0-1，基于证据充分程度判断"""
 
     @staticmethod
     def get_analysis_prompt(statistics_report: Dict[str, Any], sample_records: List[Dict] = None) -> str:
@@ -285,36 +329,176 @@ class LLMPrompts:
 - 为每个领域提供证据支持
 - 评估置信度（0-1）
 
-### 4. 个性化建议
+### 4. 核心特点提炼（最重要的部分）
+
+请从所有分析维度中提炼出**恰好20个核心特点**，按重要性排序。每个特点需要：
+
+**特点分类（共20个）：**
+1. **性格特征（7个）**：内向/外向、思考/情感、判断/知觉、开放性、尽责性、情绪稳定性、宜人性
+2. **生活习惯（7个）**：工作生活平衡、科技熟练度、学习态度、娱乐偏好、购物习惯、健康意识、社交活跃度
+3. **兴趣领域（3个）**：最重要的3个兴趣领域
+4. **综合洞察（3个）**：从建议和风险中提炼的关键洞察
+
+**每个特点的格式：**
+- id: 序号（1-20）
+- category: 分类名称
+- title: 特点标题（简短明了）
+- content: 详细描述（1-2句话）
+- confidence: 置信度（0-1）
+- evidence: 支持证据列表
+
+### 5. 个性化建议
 - 基于用户兴趣提供内容推荐方向
 - 基于行为模式提供生活建议
 - 基于时间模式提供效率建议
 
-### 5. 潜在风险提示
+### 6. 潜在风险提示
 - 过度使用某些类型网站的风险
 - 工作生活失衡的可能性
 - 信息茧房风险（内容多样性不足）
 
-请以JSON格式输出你的分析结果，确保所有字段都有合理的内容。
+请以JSON格式输出你的分析结果，确保所有字段都有合理的内容。**特别注意：key_insights数组必须恰好包含20个特点。**
 """)
         
         return "\n".join(prompt_parts)
 
 
 class LLMAnalyzer:
-    """大模型分析器类"""
+    """大模型分析器类
+    支持多种API提供商：OpenAI、DeepSeek、通义千问、文心一言、星火、智谱清言等
+    """
     
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-3.5-turbo"):
+    def __init__(
+        self,
+        provider: str = None,
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        model: Optional[str] = None,
+        temperature: float = 0.7,
+        max_tokens: int = 4000,
+        **kwargs
+    ):
         """
         初始化大模型分析器
         
         Args:
-            api_key: API密钥，如果不指定则从环境变量读取
+            provider: API提供商名称，支持：
+                - "openai": OpenAI官方API
+                - "deepseek": DeepSeek国产大模型
+                - "qianwen": 阿里通义千问
+                - "wenxin": 百度文心一言
+                - "spark": 科大讯飞星火
+                - "zhipu": 智谱清言
+                - "custom": 自定义OpenAI兼容API
+            api_key: API密钥，如果不指定则从对应环境变量读取
+            base_url: API基础URL（用于自定义API）
             model: 使用的模型名称
+            temperature: 温度参数（0-2），越低越确定
+            max_tokens: 最大输出token数
+            **kwargs: 额外参数
         """
-        self.api_key = api_key or os.environ.get('OPENAI_API_KEY')
-        self.model = model
         self.prompts = LLMPrompts()
+        self._client = None
+        self._provider_config = None
+        
+        # 导入配置
+        try:
+            from config import Config
+            config_available = True
+        except ImportError:
+            config_available = False
+        
+        # 确定提供商
+        if provider is None:
+            if config_available:
+                provider = Config.DEFAULT_LLM_PROVIDER
+            else:
+                provider = "openai"
+        
+        self.provider = provider.lower()
+        
+        # 获取配置
+        if config_available:
+            try:
+                self._provider_config = Config.get_provider_config(self.provider)
+            except ValueError:
+                self._provider_config = None
+        
+        # 使用传入的参数覆盖配置
+        self.api_key = api_key
+        self.base_url = base_url
+        self.model = model
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.extra_params = kwargs
+        
+        # 如果没有传入api_key，尝试从配置或环境变量获取
+        if self.api_key is None:
+            if self._provider_config and self._provider_config.api_key:
+                self.api_key = self._provider_config.api_key
+            else:
+                # 尝试通用的环境变量
+                self.api_key = os.environ.get('OPENAI_API_KEY')
+        
+        # 如果没有传入model，尝试从配置获取
+        if self.model is None:
+            if self._provider_config and self._provider_config.model:
+                self.model = self._provider_config.model
+            else:
+                # 根据提供商设置默认模型
+                default_models = {
+                    'openai': 'gpt-3.5-turbo',
+                    'deepseek': 'deepseek-chat',
+                    'qianwen': 'qwen-plus',
+                    'wenxin': 'ernie-3.5-turbo',
+                    'spark': 'generalv3.5',
+                    'zhipu': 'glm-4',
+                    'custom': 'gpt-3.5-turbo',
+                }
+                self.model = default_models.get(self.provider, 'gpt-3.5-turbo')
+        
+        # 如果没有传入base_url，尝试从配置获取
+        if self.base_url is None:
+            if self._provider_config and self._provider_config.base_url:
+                self.base_url = self._provider_config.base_url
+        
+        # 合并额外参数
+        if self._provider_config:
+            self.extra_params.update(self._provider_config.extra_params)
+    
+    def _init_client(self):
+        """初始化API客户端"""
+        if self._client is not None:
+            return
+        
+        try:
+            from .llm_client import LLMClientFactory, LLMConfig, LLMProvider
+            
+            # 解析提供商枚举
+            try:
+                provider_enum = LLMProvider(self.provider)
+            except ValueError:
+                provider_enum = LLMProvider.CUSTOM
+            
+            # 创建配置
+            client_config = LLMConfig(
+                provider=provider_enum,
+                api_key=self.api_key,
+                base_url=self.base_url,
+                model=self.model,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+                extra_params=self.extra_params
+            )
+            
+            # 创建客户端
+            self._client = LLMClientFactory.create_client_from_config(client_config)
+            
+        except ImportError:
+            raise ImportError(
+                "请安装openai库以使用大模型API功能: "
+                "pip install openai"
+            )
     
     def analyze(
         self,
@@ -336,7 +520,7 @@ class LLMAnalyzer:
         if use_mock:
             return self._generate_mock_analysis(statistics_report, sample_records)
         
-        # 实际调用API（需要安装openai库）
+        # 实际调用API
         return self._call_llm_api(statistics_report, sample_records)
     
     def _generate_mock_analysis(
@@ -553,8 +737,170 @@ class LLMAnalyzer:
         if not risk_warnings:
             risk_warnings.append("未发现明显的风险行为，请继续保持健康的网络使用习惯。")
         
+        key_insights = []
+        insight_id = 1
+        
+        def create_insight(category, title, content, confidence, evidence):
+            nonlocal insight_id
+            insight = KeyInsight(
+                id=insight_id,
+                category=category,
+                title=title,
+                content=content,
+                confidence=confidence,
+                evidence=evidence if isinstance(evidence, list) else [evidence]
+            )
+            key_insights.append(insight)
+            insight_id += 1
+        
+        top_domains_list = domain_analysis.get('top_by_visits', [])[:3]
+        domain_evidence = [f"频繁访问 {d.get('domain', '未知')}" for d in top_domains_list] if top_domains_list else ["基于浏览行为分析"]
+        
+        create_insight(
+            "性格特征", "内向/外向倾向",
+            personality.introversion_extroversion,
+            0.85 if has_social else 0.75,
+            ["社交网站访问频率" if has_social else "社交网站访问较少"] + domain_evidence[:1]
+        )
+        
+        create_insight(
+            "性格特征", "思考/情感倾向",
+            personality.thinking_feeling,
+            0.80 if has_tech or has_edu else 0.65,
+            ["技术/学习类网站访问" if has_tech or has_edu else "内容偏好相对均衡"]
+        )
+        
+        create_insight(
+            "性格特征", "判断/知觉倾向",
+            personality.judging_perceiving,
+            0.75 if work_percentage > 50 else 0.70,
+            [f"工作时间访问占比 {work_percentage}%"]
+        )
+        
+        create_insight(
+            "性格特征", "开放性",
+            personality.openness,
+            0.80 if total_domains > 50 or has_news else 0.65,
+            [f"访问域名数: {total_domains} 个"]
+        )
+        
+        create_insight(
+            "性格特征", "尽责性",
+            personality.conscientiousness,
+            0.85 if has_edu or has_tech else 0.60,
+            ["教育/技术类网站访问情况" if has_edu or has_tech else "休闲娱乐类内容为主"]
+        )
+        
+        create_insight(
+            "性格特征", "情绪稳定性",
+            personality.emotional_stability,
+            0.70,
+            ["浏览模式相对稳定"]
+        )
+        
+        create_insight(
+            "性格特征", "宜人性",
+            personality.agreeableness,
+            0.75 if has_social else 0.65,
+            ["社交平台活跃度" if has_social else "社交网络使用较少"]
+        )
+        
+        create_insight(
+            "生活习惯", "工作生活平衡",
+            lifestyle.work_life_balance,
+            0.80,
+            [f"工作时间访问占比 {work_percentage}%"]
+        )
+        
+        create_insight(
+            "生活习惯", "科技熟练度",
+            lifestyle.tech_savviness,
+            0.85 if has_tech else 0.60,
+            ["技术开发类网站访问频率" if has_tech else "技术网站访问较少"]
+        )
+        
+        create_insight(
+            "生活习惯", "学习态度",
+            lifestyle.learning_attitude,
+            0.80 if has_edu or has_tech else 0.55,
+            ["教育学习类网站访问情况" if has_edu or has_tech else "教育类网站访问较少"]
+        )
+        
+        create_insight(
+            "生活习惯", "娱乐偏好",
+            lifestyle.entertainment_preference,
+            0.75,
+            ["视频/游戏类网站访问模式"]
+        )
+        
+        create_insight(
+            "生活习惯", "购物习惯",
+            lifestyle.shopping_habits,
+            0.70 if has_shopping else 0.55,
+            ["电商网站访问频率" if has_shopping else "电商网站访问较少"]
+        )
+        
+        create_insight(
+            "生活习惯", "健康意识",
+            lifestyle.health_awareness,
+            0.75 if has_health else 0.50,
+            ["医疗健康类网站关注情况" if has_health else "健康类网站关注较少"]
+        )
+        
+        create_insight(
+            "生活习惯", "社交活跃度",
+            lifestyle.social_engagement,
+            0.80 if has_social else 0.55,
+            ["社交平台活跃度" if has_social else "社交网络使用较少"]
+        )
+        
+        for i, interest in enumerate(interest_domains[:3], 1):
+            create_insight(
+                "兴趣领域", f"主要兴趣领域 {i}",
+                interest.description,
+                interest.confidence,
+                interest.evidence
+            )
+        
+        if recommendations:
+            create_insight(
+                "综合洞察", "个性化建议",
+                recommendations[0],
+                0.75,
+                ["基于行为模式分析"]
+            )
+        
+        if len(recommendations) > 1:
+            create_insight(
+                "综合洞察", "优化方向",
+                recommendations[1],
+                0.70,
+                ["基于时间模式分析"]
+            )
+        
+        if risk_warnings:
+            create_insight(
+                "综合洞察", "风险提示",
+                risk_warnings[0],
+                0.65,
+                ["基于统计数据评估"]
+            )
+        
+        while len(key_insights) < 20:
+            create_insight(
+                "综合洞察", f"补充洞察 {len(key_insights) - 17}",
+                "您的浏览行为显示出较为规律的上网习惯，建议继续保持良好的网络使用方式。",
+                0.60,
+                ["整体行为模式分析"]
+            )
+        
+        key_insights = key_insights[:20]
+        for i, insight in enumerate(key_insights):
+            insight.id = i + 1
+        
         return LLMAnalysisResult(
             summary=summary_text,
+            key_insights=key_insights,
             personality=personality,
             lifestyle=lifestyle,
             interests=interest_domains,
@@ -571,76 +917,114 @@ class LLMAnalyzer:
         """
         实际调用大模型API
         
+        支持多种API提供商：OpenAI、DeepSeek、通义千问、文心一言、星火、智谱清言等
+        
         注意：需要安装openai库并配置API密钥
         """
         if not self.api_key:
-            raise ValueError("未配置API密钥，请设置OPENAI_API_KEY环境变量或在初始化时传入api_key参数")
+            provider_names = {
+                'openai': 'OPENAI_API_KEY',
+                'deepseek': 'DEEPSEEK_API_KEY',
+                'qianwen': 'DASHSCOPE_API_KEY',
+                'wenxin': 'WENXIN_API_KEY',
+                'spark': 'SPARK_API_KEY',
+                'zhipu': 'ZHIPU_API_KEY',
+                'custom': 'CUSTOM_API_KEY 或 OPENAI_API_KEY',
+            }
+            env_key = provider_names.get(self.provider, 'OPENAI_API_KEY')
+            raise ValueError(
+                f"未配置API密钥。\n"
+                f"当前提供商: {self.provider}\n"
+                f"请设置环境变量: {env_key}\n"
+                f"或在初始化时传入 api_key 参数"
+            )
         
+        # 初始化客户端
+        self._init_client()
+        
+        # 构建消息
+        system_prompt = self.prompts.get_system_prompt()
+        user_prompt = self.prompts.get_analysis_prompt(statistics_report, sample_records)
+        
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt}
+        ]
+        
+        # 调用API
         try:
-            from openai import OpenAI
+            response_text = self._client.chat_completion(messages)
+        except Exception as e:
+            raise RuntimeError(f"调用{self.provider} API时出错: {e}")
+        
+        # 尝试解析JSON
+        try:
+            # 提取JSON部分
+            json_match = re.search(r'\{[\s\S]*\}', response_text)
+            if json_match:
+                json_str = json_match.group()
+                result_dict = json.loads(json_str)
+            else:
+                result_dict = json.loads(response_text)
             
-            client = OpenAI(api_key=self.api_key)
+            # 转换为数据类
+            personality_data = result_dict.get('personality', {})
+            lifestyle_data = result_dict.get('lifestyle', {})
+            interests_data = result_dict.get('interests', [])
+            key_insights_data = result_dict.get('key_insights', [])
             
-            system_prompt = self.prompts.get_system_prompt()
-            user_prompt = self.prompts.get_analysis_prompt(statistics_report, sample_records)
+            interests = []
+            for interest in interests_data:
+                interests.append(InterestDomain(
+                    name=interest.get('name', ''),
+                    confidence=interest.get('confidence', 0.5),
+                    evidence=interest.get('evidence', []),
+                    description=interest.get('description', '')
+                ))
             
-            response = client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.7,
-                max_tokens=4000
+            key_insights = []
+            for insight in key_insights_data:
+                key_insights.append(KeyInsight(
+                    id=insight.get('id', len(key_insights) + 1),
+                    category=insight.get('category', '未分类'),
+                    title=insight.get('title', '未命名'),
+                    content=insight.get('content', ''),
+                    confidence=insight.get('confidence', 0.5),
+                    evidence=insight.get('evidence', [])
+                ))
+            
+            if not key_insights:
+                key_insights = [KeyInsight(
+                    id=i+1,
+                    category="综合洞察",
+                    title=f"洞察 {i+1}",
+                    content="分析结果中未包含详细特点",
+                    confidence=0.5,
+                    evidence=[]
+                ) for i in range(20)]
+            
+            return LLMAnalysisResult(
+                summary=result_dict.get('summary', ''),
+                key_insights=key_insights,
+                personality=PersonalityAnalysis(**personality_data),
+                lifestyle=LifestyleAnalysis(**lifestyle_data),
+                interests=interests,
+                recommendations=result_dict.get('recommendations', []),
+                risk_warnings=result_dict.get('risk_warnings', []),
+                raw_response=response_text
             )
             
-            response_text = response.choices[0].message.content
-            
-            # 尝试解析JSON
-            try:
-                # 提取JSON部分
-                import re
-                json_match = re.search(r'\{[\s\S]*\}', response_text)
-                if json_match:
-                    json_str = json_match.group()
-                    result_dict = json.loads(json_str)
-                else:
-                    result_dict = json.loads(response_text)
-                
-                # 转换为数据类
-                personality_data = result_dict.get('personality', {})
-                lifestyle_data = result_dict.get('lifestyle', {})
-                interests_data = result_dict.get('interests', [])
-                
-                interests = []
-                for interest in interests_data:
-                    interests.append(InterestDomain(
-                        name=interest.get('name', ''),
-                        confidence=interest.get('confidence', 0.5),
-                        evidence=interest.get('evidence', []),
-                        description=interest.get('description', '')
-                    ))
-                
-                return LLMAnalysisResult(
-                    summary=result_dict.get('summary', ''),
-                    personality=PersonalityAnalysis(**personality_data),
-                    lifestyle=LifestyleAnalysis(**lifestyle_data),
-                    interests=interests,
-                    recommendations=result_dict.get('recommendations', []),
-                    risk_warnings=result_dict.get('risk_warnings', []),
-                    raw_response=response_text
-                )
-                
-            except json.JSONDecodeError as e:
-                raise ValueError(f"无法解析大模型返回的JSON格式: {e}\n原始响应: {response_text}")
-                
-        except ImportError:
-            raise ImportError("请安装openai库: pip install openai")
+        except json.JSONDecodeError as e:
+            raise ValueError(
+                f"无法解析大模型返回的JSON格式。\n"
+                f"错误: {e}\n"
+                f"原始响应（前500字符）: {response_text[:500]}..."
+            )
 
 
 def categorize_website_simple(domain: str) -> str:
     """简化版网站分类函数（用于mock分析）"""
-    from ..utils.helpers import categorize_website
+    from utils.helpers import categorize_website
     return categorize_website(domain)
 
 
@@ -656,6 +1040,7 @@ def result_to_dict(result: LLMAnalysisResult) -> Dict[str, Any]:
     """
     return {
         'summary': result.summary,
+        'key_insights': [asdict(insight) for insight in result.key_insights],
         'personality': asdict(result.personality),
         'lifestyle': asdict(result.lifestyle),
         'interests': [asdict(interest) for interest in result.interests],

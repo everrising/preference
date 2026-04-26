@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户性格与生活习惯分析系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: white;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        
+        .header .subtitle {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+        
+        .card-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 25px 30px;
+        }
+        
+        .card-header h2 {
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .card-body {
+            padding: 30px;
+        }
+        
+        .form-group {
+            margin-bottom: 25px;
+        }
+        
+        .form-group:last-child {
+            margin-bottom: 0;
+        }
+        
+        .form-label {
+            display: block;
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: #495057;
+        }
+        
+        .form-hint {
+            font-size: 0.85rem;
+            color: #6c757d;
+            margin-bottom: 15px;
+        }
+        
+        .browser-options {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+        
+        .browser-option {
+            display: flex;
+            align-items: center;
+            padding: 15px 20px;
+            border: 2px solid #e9ecef;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #f8f9fa;
+        }
+        
+        .browser-option:hover {
+            border-color: #667eea;
+            background: #f0f2ff;
+        }
+        
+        .browser-option input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            margin-right: 15px;
+            cursor: pointer;
+        }
+        
+        .browser-option label {
+            cursor: pointer;
+            font-weight: 500;
+            flex: 1;
+        }
+        
+        .browser-icon {
+            font-size: 1.8rem;
+            margin-right: 10px;
+        }
+        
+        .form-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s ease;
+        }
+        
+        .form-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .form-select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 1rem;
+            background: white;
+            cursor: pointer;
+        }
+        
+        .form-select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .checkbox-group input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+        
+        .checkbox-group label {
+            cursor: pointer;
+            font-weight: 500;
+        }
+        
+        .advanced-options {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #e9ecef;
+        }
+        
+        .advanced-toggle {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            color: #667eea;
+            font-weight: 500;
+        }
+        
+        .advanced-toggle:hover {
+            color: #5a6fd6;
+        }
+        
+        .advanced-content {
+            margin-top: 15px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 12px;
+            display: none;
+        }
+        
+        .advanced-content.visible {
+            display: block;
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 14px 32px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: white;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+            text-align: center;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .btn-loading {
+            position: relative;
+        }
+        
+        .btn-loading::after {
+            content: "";
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            top: 50%;
+            left: 50%;
+            margin-left: -10px;
+            margin-top: -10px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        
+        .message {
+            padding: 15px 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            display: none;
+        }
+        
+        .message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+        
+        .message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+        
+        .no-browsers {
+            text-align: center;
+            padding: 40px;
+            color: #6c757d;
+        }
+        
+        .no-browsers .icon {
+            font-size: 3rem;
+            margin-bottom: 15px;
+        }
+        
+        .stats-preview {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f0f2ff;
+            border-radius: 12px;
+            display: none;
+        }
+        
+        .stats-preview.visible {
+            display: block;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .stat-item {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+        }
+        
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+        
+        .stat-label {
+            font-size: 0.85rem;
+            color: #6c757d;
+            margin-top: 5px;
+        }
+        
+        .footer {
+            text-align: center;
+            margin-top: 30px;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 0.9rem;
+        }
+        
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+            
+            .header h1 {
+                font-size: 1.8rem;
+            }
+            
+            .card-body {
+                padding: 20px;
+            }
+            
+            .browser-options {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔍 性格与生活习惯分析</h1>
+            <p class="subtitle">基于浏览器浏览记录的智能分析系统</p>
+        </div>
+        
+        <div class="card">
+            <div class="card-header">
+                <h2>📊 选择分析参数</h2>
+            </div>
+            <div class="card-body">
+                <form id="analysisForm">
+                    {% if available_browsers %}
+                    <div class="form-group">
+                        <label class="form-label">🖥️ 选择要分析的浏览器</label>
+                        <p class="form-hint">选择一个或多个浏览器进行分析，系统将合并所有选择的浏览器历史记录</p>
+                        <div class="browser-options">
+                            {% for browser in available_browsers %}
+                            <div class="browser-option">
+                                <input type="checkbox" id="browser-{{ browser }}" name="browsers" value="{{ browser }}" checked>
+                                <span class="browser-icon">
+                                    {% if browser == 'chrome' %}🌐
+                                    {% elif browser == 'edge' %}🔷
+                                    {% elif browser == 'firefox' %}🦊
+                                    {% else %}📱
+                                    {% endif %}
+                                </span>
+                                <label for="browser-{{ browser }}">
+                                    {% if browser == 'chrome' %}Google Chrome
+                                    {% elif browser == 'edge' %}Microsoft Edge
+                                    {% elif browser == 'firefox' %}Mozilla Firefox
+                                    {% else %}{{ browser|title }}
+                                    {% endif %}
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="no-browsers">
+                        <div class="icon">😔</div>
+                        <h3>未检测到可用的浏览器</h3>
+                        <p>请确保已安装并使用Chrome、Edge或Firefox浏览器</p>
+                        <p style="margin-top: 10px; font-size: 0.9rem; color: #dc3545;">
+                            ⚠️ 注意：浏览器必须完全关闭（包括后台进程）才能读取历史记录
+                        </p>
+                    </div>
+                    {% endif %}
+                    
+                    <div class="form-group">
+                        <label class="form-label">📅 分析历史天数</label>
+                        <p class="form-hint">分析最近多少天的浏览记录，建议至少7天以上以获得更准确的分析结果</p>
+                        <input type="number" name="days" class="form-input" value="{{ default_days }}" min="1" max="365" placeholder="请输入天数">
+                    </div>
+                    
+                    <div class="form-group">
+                        <div class="advanced-toggle" onclick="toggleAdvanced()">
+                            <span id="advancedIcon">▶</span>
+                            <span>高级选项（大模型API配置）</span>
+                        </div>
+                        <div class="advanced-content" id="advancedContent">
+                            <div class="form-group">
+                                <div class="checkbox-group">
+                                    <input type="checkbox" id="useApi" name="use_api">
+                                    <label for="useApi">使用实际大模型API（需要API密钥）</label>
+                                </div>
+                                <p class="form-hint" style="margin-top: 10px;">
+                                    不勾选则使用模拟模式，无需API密钥，但分析结果基于规则推断
+                                </p>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label class="form-label">API提供商</label>
+                                <select name="provider" class="form-select" id="providerSelect">
+                                    <option value="openai">OpenAI</option>
+                                    <option value="deepseek">DeepSeek（国产推荐）</option>
+                                    <option value="qianwen">阿里通义千问</option>
+                                    <option value="wenxin">百度文心一言</option>
+                                    <option value="spark">科大讯飞星火</option>
+                                    <option value="zhipu">智谱清言</option>
+                                    <option value="custom">自定义API</option>
+                                </select>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label class="form-label">API密钥</label>
+                                <input type="password" name="api_key" class="form-input" placeholder="请输入API密钥（如已配置环境变量可留空）">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label class="form-label">模型名称（可选）</label>
+                                <input type="text" name="model" class="form-input" placeholder="如: gpt-3.5-turbo, deepseek-chat, qwen-plus等">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn" id="submitBtn" {% if not available_browsers %}disabled{% endif %}>
+                        🚀 开始分析
+                    </button>
+                    
+                    <div id="message" class="message"></div>
+                    
+                    <div id="statsPreview" class="stats-preview">
+                        <h4>✅ 分析完成！</h4>
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <div class="stat-value" id="statVisits">0</div>
+                                <div class="stat-label">总访问次数</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value" id="statDomains">0</div>
+                                <div class="stat-label">访问域名数</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-value" id="statDays">0</div>
+                                <div class="stat-label">统计天数</div>
+                            </div>
+                        </div>
+                        <div style="margin-top: 20px; text-align: center;">
+                            <button type="button" class="btn" onclick="window.location.href='/report'">
+                                📄 查看详细报告
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <div class="footer">
+            <p>🤖 由用户性格与生活习惯分析系统提供支持</p>
+            <p style="margin-top: 5px; font-size: 0.8rem; opacity: 0.7;">
+                提示：按 Ctrl+C 可以停止服务器
+            </p>
+        </div>
+    </div>
+    
+    <script>
+        function toggleAdvanced() {
+            const content = document.getElementById('advancedContent');
+            const icon = document.getElementById('advancedIcon');
+            
+            if (content.classList.contains('visible')) {
+                content.classList.remove('visible');
+                icon.textContent = '▶';
+            } else {
+                content.classList.add('visible');
+                icon.textContent = '▼';
+            }
+        }
+        
+        document.getElementById('analysisForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const submitBtn = document.getElementById('submitBtn');
+            const messageDiv = document.getElementById('message');
+            const statsPreview = document.getElementById('statsPreview');
+            
+            // 重置状态
+            messageDiv.className = 'message';
+            messageDiv.style.display = 'none';
+            statsPreview.classList.remove('visible');
+            
+            // 检查是否选择了浏览器
+            const selectedBrowsers = document.querySelectorAll('input[name="browsers"]:checked');
+            if (selectedBrowsers.length === 0) {
+                messageDiv.textContent = '请至少选择一个浏览器进行分析';
+                messageDiv.className = 'message error';
+                messageDiv.style.display = 'block';
+                return;
+            }
+            
+            // 显示加载状态
+            submitBtn.disabled = true;
+            submitBtn.textContent = '';
+            submitBtn.classList.add('btn-loading');
+            
+            try {
+                const formData = new FormData(this);
+                const response = await fetch('/analyze', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    // 显示成功消息
+                    messageDiv.textContent = result.message || '分析完成！';
+                    messageDiv.className = 'message success';
+                    messageDiv.style.display = 'block';
+                    
+                    // 显示统计数据
+                    if (result.stats) {
+                        document.getElementById('statVisits').textContent = result.stats.total_visits;
+                        document.getElementById('statDomains').textContent = result.stats.total_domains;
+                        document.getElementById('statDays').textContent = result.stats.total_days;
+                    }
+                    statsPreview.classList.add('visible');
+                    
+                    // 自动跳转到报告页面（可选）
+                    // setTimeout(() => {
+                    //     window.location.href = '/report';
+                    // }, 2000);
+                } else {
+                    // 显示错误消息
+                    messageDiv.textContent = result.error || '分析失败，请重试';
+                    messageDiv.className = 'message error';
+                    messageDiv.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                messageDiv.textContent = '网络错误，请重试';
+                messageDiv.className = 'message error';
+                messageDiv.style.display = 'block';
+            } finally {
+                // 恢复按钮状态
+                submitBtn.disabled = false;
+                submitBtn.textContent = '🚀 开始分析';
+                submitBtn.classList.remove('btn-loading');
+            }
+        });
+    </script>
+</body>
+</html>
